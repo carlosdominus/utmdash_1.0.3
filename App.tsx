@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { BrainCircuit, RefreshCw, Link, Link2Off, LayoutGrid, Layers, BarChart3, History as HistoryIcon, Zap, FileUp, ExternalLink } from 'lucide-react';
+import { BrainCircuit, RefreshCw, Link, Link2Off, LayoutGrid, Layers, BarChart3, History as HistoryIcon, Zap, FileUp, ExternalLink, Settings2 } from 'lucide-react';
 import { DashboardData, DataRow, ViewMode, HistoryEntry } from './types';
 import Dashboard from './components/Dashboard';
 import { analyzeDataWithGemini } from './services/geminiService';
@@ -92,7 +92,6 @@ const App: React.FC = () => {
 
   const handleSyncWebhook = async () => {
     try {
-      // Dispara o webhook em modo no-cors para evitar bloqueios de preflight em alguns servidores
       await fetch(SYNC_WEBHOOK_URL, { 
         method: 'POST',
         mode: 'no-cors'
@@ -100,35 +99,30 @@ const App: React.FC = () => {
     } catch (e) {
       console.error("Webhook trigger error:", e);
     } finally {
-      // Recarrega a página para voltar à tela inicial/integração
       window.location.reload();
     }
   };
 
-  const parseCSV = (csvText: string) => {
+  const parseCSV = (csvText: string, layoutType: 'standard' | 'alternative' = 'standard') => {
     const lines = csvText.split(/\r?\n/).filter(line => line.trim() !== '');
     if (lines.length === 0) return null;
 
-    const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+    let headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+    
+    // Se for layout alternativo, garantimos que os headers tenham nomes que o Dashboard reconheça
+    // ou simplesmente confiamos nos índices depois. No App.tsx apenas extraímos.
     
     const cleanAndParse = (val: string) => {
       if (val === undefined || val === null || val.trim() === '') return '';
-      
       let cleaned = val.trim().replace(/^"|"$/g, '');
-      
       if (cleaned.includes('R$') || cleaned.includes('%') || /^-?[\d\.]+,[\d]+$/.test(cleaned)) {
-        cleaned = cleaned
-          .replace('R$', '')
-          .replace('%', '')
-          .replace(/\s/g, '');
-        
+        cleaned = cleaned.replace('R$', '').replace('%', '').replace(/\s/g, '');
         if (cleaned.includes(',') && cleaned.includes('.')) {
           cleaned = cleaned.replace(/\./g, '').replace(',', '.');
         } else if (cleaned.includes(',')) {
           cleaned = cleaned.replace(',', '.');
         }
       }
-      
       const num = Number(cleaned);
       return !isNaN(num) && cleaned !== '' ? num : cleaned;
     };
@@ -148,7 +142,7 @@ const App: React.FC = () => {
       types[header] = typeof firstVal === 'number' ? 'number' : 'string';
     });
 
-    return { headers, rows, types };
+    return { headers, rows, types, layoutType };
   };
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -169,7 +163,7 @@ const App: React.FC = () => {
     reader.readAsText(file);
   };
 
-  const loadFromUrl = async (customUrl?: string) => {
+  const loadFromUrl = async (customUrl?: string, layoutType: 'standard' | 'alternative' = 'standard') => {
     const targetInput = customUrl || sheetUrl;
     if (!targetInput) return;
     
@@ -184,10 +178,10 @@ const App: React.FC = () => {
 
       const response = await fetch(csvUrl);
       const csvText = await response.text();
-      const parsed = parseCSV(csvText);
+      const parsed = parseCSV(csvText, layoutType);
       if (parsed) {
         setData(parsed);
-        addToHistory(parsed, customUrl ? "Integração API" : "Planilha via Link");
+        addToHistory(parsed, customUrl ? "Integração API" : `Planilha (${layoutType === 'alternative' ? 'Layout B' : 'Link'})`);
       }
     } catch (error) {
       alert("Erro ao carregar link. Certifique-se de que a planilha está 'Publicada na Web' como CSV.");
@@ -245,7 +239,6 @@ const App: React.FC = () => {
             </div>
 
             <div className="flex space-x-2">
-              {/* Botão de Sincronização Webhook */}
               <button
                 onClick={handleSyncWebhook}
                 title="Sincronizar Dados"
@@ -283,21 +276,30 @@ const App: React.FC = () => {
                   utmdash & Perfect Pay
                 </h2>
                 <p className="text-slate-500 text-lg font-medium max-w-md mx-auto leading-relaxed">
-                  Análise de ROI e Gestão de Tráfego nativa para relatórios Perfect Pay.
+                  Análise de ROI e Gestão de Tráfego nativa para relatórios multimarcas.
                 </p>
               </div>
 
-              {/* Botão Conectar API */}
-              <button
-                onClick={() => loadFromUrl(DEFAULT_API_SHEET_URL)}
-                disabled={loading}
-                className="w-full max-w-md py-6 bg-[#4F46E5] text-white font-black text-lg rounded-[24px] hover:bg-[#4338CA] hover:scale-[1.02] transition-all flex items-center justify-center shadow-2xl shadow-indigo-200 disabled:opacity-50 mb-10 uppercase tracking-widest gap-3"
-              >
-                <Zap className="w-6 h-6 fill-white" />
-                {loading ? 'SINCRONIZANDO...' : 'CONECTAR COM API'}
-              </button>
+              <div className="w-full max-w-md space-y-3 mb-10">
+                <button
+                  onClick={() => loadFromUrl(DEFAULT_API_SHEET_URL)}
+                  disabled={loading}
+                  className="w-full py-6 bg-[#4F46E5] text-white font-black text-lg rounded-[24px] hover:bg-[#4338CA] hover:scale-[1.02] transition-all flex items-center justify-center shadow-2xl shadow-indigo-200 disabled:opacity-50 uppercase tracking-widest gap-3"
+                >
+                  <Zap className="w-6 h-6 fill-white" />
+                  {loading ? 'SINCRONIZANDO...' : 'CONECTAR COM API'}
+                </button>
+                
+                <button
+                  onClick={() => loadFromUrl(undefined, 'alternative')}
+                  disabled={loading || !sheetUrl}
+                  className="w-full py-4 bg-emerald-600 text-white font-black text-xs rounded-[20px] hover:bg-emerald-700 hover:scale-[1.01] transition-all flex items-center justify-center shadow-lg shadow-emerald-100 disabled:opacity-50 uppercase tracking-widest gap-2"
+                >
+                  <Settings2 className="w-4 h-4" />
+                  Importar Layout Alternativo
+                </button>
+              </div>
 
-              {/* Outros Métodos Divisor */}
               <div className="w-full max-w-md relative flex items-center py-6 mb-6">
                 <div className="flex-grow border-t border-slate-100"></div>
                 <span className="flex-shrink mx-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-300 bg-white px-2">
@@ -306,7 +308,6 @@ const App: React.FC = () => {
                 <div className="flex-grow border-t border-slate-100"></div>
               </div>
 
-              {/* Input de URL e Importar */}
               <div className="w-full max-w-md flex flex-col sm:flex-row gap-3 mb-6">
                 <input
                   type="text"
@@ -324,7 +325,6 @@ const App: React.FC = () => {
                 </button>
               </div>
 
-              {/* Upload Local */}
               <label className="w-full max-w-md flex flex-col items-center justify-center h-28 border-2 border-indigo-100 border-dashed rounded-[24px] cursor-pointer bg-indigo-50/20 hover:bg-indigo-50 transition-all group mb-12">
                 <span className="text-xs font-black text-indigo-500 uppercase tracking-[0.15em] group-hover:scale-105 transition-transform">
                   ENVIAR ARQUIVO LOCAL (.CSV)
@@ -332,7 +332,6 @@ const App: React.FC = () => {
                 <input type="file" className="hidden" accept=".csv" onChange={handleFileUpload} />
               </label>
               
-              {/* Histórico Recente Estilizado */}
               {history.length > 0 && (
                 <div className="w-full max-w-md text-left">
                   <h4 className="text-[10px] font-black uppercase text-slate-300 tracking-[0.2em] mb-6 px-1">ÚLTIMOS IMPORTADOS</h4>

@@ -8,7 +8,7 @@ import {
   Filter as FilterIcon, Search, X, ChevronDown, DollarSign, TrendingUp, 
   Receipt, Wallet, Target, CheckCircle2, Calendar, LayoutGrid, 
   BarChart3, Layers, ShoppingCart, Ban, CreditCard, History, Trash2, ExternalLink,
-  Activity
+  Activity, CreditCard as CardIcon
 } from 'lucide-react';
 import { DashboardData, ViewMode, HistoryEntry } from '../types';
 
@@ -54,60 +54,45 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const prevViewModeRef = useRef<ViewMode>(viewMode);
 
-  // Lógica de Sincronização de Filtros quando Desvinculado
   useEffect(() => {
     const prevMode = prevViewModeRef.current;
-    
     if (!linkedFilters && prevMode !== viewMode) {
-      // Salva o estado atual na aba anterior
-      setFiltersPersistence(prev => ({
-        ...prev,
-        [prevMode]: { ...filters }
-      }));
-
-      // Carrega o estado da nova aba
+      setFiltersPersistence(prev => ({ ...prev, [prevMode]: { ...filters } }));
       const savedForNewView = filtersPersistence[viewMode] || {};
       setFilters(savedForNewView);
     }
-    
     prevViewModeRef.current = viewMode;
   }, [viewMode, linkedFilters, filtersPersistence]);
 
-  // Carregar dados salvos do localStorage
   useEffect(() => {
     const savedInvest = localStorage.getItem('utmdash_manual_invest');
     const savedFrozen = localStorage.getItem('utmdash_frozen_balance');
     const savedGroupInvest = localStorage.getItem('utmdash_group_invest');
-
     if (savedInvest) setManualInvestment(Number(savedInvest));
     if (savedFrozen) setFrozenBalance(Number(savedFrozen));
     if (savedGroupInvest) {
-      try {
-        setGroupInvestments(JSON.parse(savedGroupInvest));
-      } catch (e) {
-        console.error("Erro ao carregar investimentos de grupos", e);
-      }
+      try { setGroupInvestments(JSON.parse(savedGroupInvest)); } catch (e) { console.error("Error loading group investments", e); }
     }
   }, []);
 
-  // Salvar dados no localStorage sempre que mudarem
-  useEffect(() => {
-    localStorage.setItem('utmdash_manual_invest', manualInvestment.toString());
-  }, [manualInvestment]);
+  useEffect(() => { localStorage.setItem('utmdash_manual_invest', manualInvestment.toString()); }, [manualInvestment]);
+  useEffect(() => { localStorage.setItem('utmdash_frozen_balance', frozenBalance.toString()); }, [frozenBalance]);
+  useEffect(() => { localStorage.setItem('utmdash_group_invest', JSON.stringify(groupInvestments)); }, [groupInvestments]);
 
-  useEffect(() => {
-    localStorage.setItem('utmdash_frozen_balance', frozenBalance.toString());
-  }, [frozenBalance]);
+  const rowsWithIndex = useMemo(() => data.rows.map((row, index) => ({ ...row, _id: index })), [data.rows]);
 
-  useEffect(() => {
-    localStorage.setItem('utmdash_group_invest', JSON.stringify(groupInvestments));
-  }, [groupInvestments]);
-
-  const rowsWithIndex = useMemo(() => {
-    return data.rows.map((row, index) => ({ ...row, _id: index }));
-  }, [data.rows]);
-
+  // Lógica de mapeamento de colunas baseada no Layout
   const findHeader = (keys: string[], indexHint?: number) => {
+    if (data.layoutType === 'alternative') {
+      // Mapeamento Alternativo baseado em Letras de Colunas (convertido para 0-index)
+      // data: AD (29), produto: F (5), status: K (10), valor: Y (24), utm: J (9), pagamento: AB (27)
+      if (keys.includes('data venda')) return data.headers[29];
+      if (keys.includes('produto')) return data.headers[5];
+      if (keys.includes('status')) return data.headers[10];
+      if (keys.includes('valor da venda')) return data.headers[24];
+      if (keys.includes('utm_source')) return data.headers[9]; // Única coluna UTM
+      if (keys.includes('forma de pagamento')) return data.headers[27];
+    }
     if (indexHint !== undefined && data.headers[indexHint]) return data.headers[indexHint];
     return data.headers.find(h => keys.some(k => h.toLowerCase() === k.toLowerCase() || h.toLowerCase().includes(k.toLowerCase())));
   };
@@ -119,8 +104,9 @@ const Dashboard: React.FC<DashboardProps> = ({
   const colSource = findHeader(['utm_source', 'source'], 29);
   const colCampaign = findHeader(['utm_campaign', 'campanha'], 31);
   const colContent = findHeader(['utm_content', 'conteúdo'], 33);
+  const colPagamento = findHeader(['forma de pagamento', 'pagamento']);
 
-  const categoricalFilterCols = [colStatus, colProduto, colSource, colCampaign, colContent].filter(Boolean) as string[];
+  const categoricalFilterCols = [colStatus, colProduto, colSource, colCampaign, colContent, colPagamento].filter(Boolean) as string[];
 
   const cleanUTMSource = (val: string) => {
     if (!val) return 'organic';
@@ -165,9 +151,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   const toggleFilter = (column: string, value: string) => {
     setFilters(prev => {
       const current = prev[column] || [];
-      const updated = current.includes(value) 
-        ? current.filter(v => v !== value) 
-        : [...current, value];
+      const updated = current.includes(value) ? current.filter(v => v !== value) : [...current, value];
       return { ...prev, [column]: updated.length > 0 ? updated : [] };
     });
   };
@@ -216,19 +200,14 @@ const Dashboard: React.FC<DashboardProps> = ({
         if (col === colCampaign) rowVal = cleanUTMCampaign(rowVal);
         return selectedValues.includes(rowVal);
       });
-      const matchesSearch = searchTerm === '' || data.headers.some(h => 
-        String(row[h]).toLowerCase().includes(searchTerm.toLowerCase())
-      );
+      const matchesSearch = searchTerm === '' || data.headers.some(h => String(row[h]).toLowerCase().includes(searchTerm.toLowerCase()));
       return matchesFilters && matchesSearch;
     });
   }, [rowsWithIndex, filters, searchTerm, datePreset, customStartDate, customEndDate, colData, colSource, colCampaign]);
 
   const filterCounts = useMemo(() => {
     const counts: Record<string, Record<string, number>> = {};
-    categoricalFilterCols.forEach(col => {
-      counts[col] = {};
-    });
-
+    categoricalFilterCols.forEach(col => { counts[col] = {}; });
     filteredRows.forEach(row => {
       categoricalFilterCols.forEach(col => {
         let val = String(row[col] ?? 'N/A');
@@ -244,11 +223,11 @@ const Dashboard: React.FC<DashboardProps> = ({
     const groups: Record<string, any> = {};
     filteredRows.forEach(row => {
       const s = cleanUTMSource(String(row[colSource || ''] || ''));
-      const c = cleanUTMCampaign(String(row[colCampaign || ''] || ''));
+      const c = data.layoutType === 'alternative' ? 'n/a' : cleanUTMCampaign(String(row[colCampaign || ''] || ''));
       const key = `${s}|${c}`;
       
       const prodName = String(row[colProduto || ''] || 'N/A');
-      const content = String(row[colContent || ''] || 'N/A');
+      const content = colContent ? String(row[colContent] || 'N/A') : 'n/a';
       const statusVal = String(row[colStatus || ''] || 'N/A');
       const rowDateStr = String(row[colData || '']).split(' ')[0];
       const rVal = Number(row[colFaturamento || '']) || 0;
@@ -271,7 +250,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       groups[key].faturamento += rVal;
       groups[key].productsMap[prodName] = (groups[key].productsMap[prodName] || 0) + 1;
       groups[key].statusMap[statusVal] = (groups[key].statusMap[statusVal] || 0) + 1;
-      groups[key].contents.add(content);
+      if (content !== 'n/a') groups[key].contents.add(content);
 
       const dCurr = parseBrazilianDate(rowDateStr);
       const dMin = parseBrazilianDate(groups[key].minDate);
@@ -279,17 +258,13 @@ const Dashboard: React.FC<DashboardProps> = ({
       if (dCurr && dMin && dCurr < dMin) groups[key].minDate = rowDateStr;
       if (dCurr && dMax && dCurr > dMax) groups[key].maxDate = rowDateStr;
     });
-
     return Object.values(groups).sort((a: any, b: any) => b.vendas - a.vendas);
-  }, [filteredRows, colSource, colCampaign, colProduto, colContent, colData, colFaturamento, colStatus]);
+  }, [filteredRows, colSource, colCampaign, colProduto, colContent, colData, colFaturamento, colStatus, data.layoutType]);
 
   const periodStats = useMemo(() => {
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    const d7 = new Date();
-    d7.setDate(today.getDate() - 7);
-    const d30 = new Date();
-    d30.setDate(today.getDate() - 30);
+    const today = new Date(); today.setHours(0,0,0,0);
+    const d7 = new Date(); d7.setDate(today.getDate() - 7);
+    const d30 = new Date(); d30.setDate(today.getDate() - 30);
     let countToday = 0, count7 = 0, count30 = 0;
     rowsWithIndex.forEach(row => {
       const rDate = parseBrazilianDate(row[colData || '']);
@@ -344,7 +319,6 @@ const Dashboard: React.FC<DashboardProps> = ({
     const roas = totalCosts > 0 ? fat / totalCosts : 0;
     const cpa = vds > 0 ? (gas + imp) / vds : 0;
     const ticket = vds > 0 ? fat / vds : 0;
-
     return { fat, gas, imp, luc, roas, vds, frz, cpa, ticket };
   }, [filteredRows, colFaturamento, manualInvestment, frozenBalance]);
 
@@ -353,8 +327,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-6 pb-20 w-full">
       <style>{`
-        input::-webkit-outer-spin-button,
-        input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
         input[type=number] { -moz-appearance: textfield; }
       `}</style>
 
@@ -411,7 +384,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 <h4 className="text-lg font-black text-slate-800 tracking-tighter uppercase">Filtros Avançados</h4>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
               {categoricalFilterCols.map(col => (
                 <FilterColumn key={col} col={col} uniqueValues={uniqueValuesMap[col]} filters={filters} toggleFilter={toggleFilter} counts={filterCounts[col]} />
               ))}
@@ -428,7 +401,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 <Layers className="w-5 h-5 text-indigo-600" />
                 UTM PERFORMANCE AGRUPADO ({groupedPerformance.length} CLUSTERS)
               </h4>
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">AGRUPADO POR SOURCE + CAMPAIGN</p>
+              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">AGRUPADO POR SOURCE {data.layoutType !== 'alternative' && '+ CAMPAIGN'}</p>
             </div>
             <div className="flex items-center gap-6">
               <div className="flex items-center gap-4">
@@ -457,15 +430,24 @@ const Dashboard: React.FC<DashboardProps> = ({
                     <FilterDropdownContent col={colStatus || ''} values={uniqueValuesMap[colStatus || '']} filters={filters} toggle={toggleFilter} counts={filterCounts[colStatus || '']} />
                   </HeaderCell>
                   <th className="px-4 py-4 font-black text-slate-400 uppercase tracking-widest">Produto</th>
+                  {colPagamento && (
+                    <HeaderCell label="PAGAMENTO" width="130px" active={activeHeaderFilter === 'payment'} onClick={() => setActiveHeaderFilter(activeHeaderFilter === 'payment' ? null : 'payment')} hasFilter={filters[colPagamento]?.length > 0}>
+                      <FilterDropdownContent col={colPagamento} values={uniqueValuesMap[colPagamento]} filters={filters} toggle={toggleFilter} counts={filterCounts[colPagamento]} />
+                    </HeaderCell>
+                  )}
                   <HeaderCell label="UTM SOURCE" width="110px" active={activeHeaderFilter === 'source'} onClick={() => setActiveHeaderFilter(activeHeaderFilter === 'source' ? null : 'source')} hasFilter={filters[colSource || '']?.length > 0}>
                     <FilterDropdownContent col={colSource || ''} values={uniqueValuesMap[colSource || '']} filters={filters} toggle={toggleFilter} counts={filterCounts[colSource || '']} />
                   </HeaderCell>
-                  <HeaderCell label="UTM CAMPAIGN" active={activeHeaderFilter === 'campanha'} onClick={() => setActiveHeaderFilter(activeHeaderFilter === 'campanha' ? null : 'campanha')} hasFilter={filters[colCampaign || '']?.length > 0}>
-                    <FilterDropdownContent col={colCampaign || ''} values={uniqueValuesMap[colCampaign || '']} filters={filters} toggle={toggleFilter} counts={filterCounts[colCampaign || '']} />
-                  </HeaderCell>
-                  <HeaderCell label="UTM CONTENT" active={activeHeaderFilter === 'content'} onClick={() => setActiveHeaderFilter(activeHeaderFilter === 'content' ? null : 'content')} hasFilter={filters[colContent || '']?.length > 0}>
-                    <FilterDropdownContent col={colContent || ''} values={uniqueValuesMap[colContent || '']} filters={filters} toggle={toggleFilter} counts={filterCounts[colContent || '']} />
-                  </HeaderCell>
+                  {data.layoutType !== 'alternative' && (
+                    <>
+                      <HeaderCell label="UTM CAMPAIGN" active={activeHeaderFilter === 'campanha'} onClick={() => setActiveHeaderFilter(activeHeaderFilter === 'campanha' ? null : 'campanha')} hasFilter={filters[colCampaign || '']?.length > 0}>
+                        <FilterDropdownContent col={colCampaign || ''} values={uniqueValuesMap[colCampaign || '']} filters={filters} toggle={toggleFilter} counts={filterCounts[colCampaign || '']} />
+                      </HeaderCell>
+                      <HeaderCell label="UTM CONTENT" active={activeHeaderFilter === 'content'} onClick={() => setActiveHeaderFilter(activeHeaderFilter === 'content' ? null : 'content')} hasFilter={filters[colContent || '']?.length > 0}>
+                        <FilterDropdownContent col={colContent || ''} values={uniqueValuesMap[colContent || '']} filters={filters} toggle={toggleFilter} counts={filterCounts[colContent || '']} />
+                      </HeaderCell>
+                    </>
+                  )}
                   <th className="px-4 py-4 font-black text-slate-400 uppercase tracking-widest text-center">Vendas</th>
                   <th className="px-4 py-4 font-black text-slate-400 uppercase tracking-widest">Faturamento</th>
                   <th className="px-4 py-4 font-black text-indigo-600 uppercase tracking-widest">Invest. Total</th>
@@ -481,23 +463,18 @@ const Dashboard: React.FC<DashboardProps> = ({
                   const totalRowCost = investment + rowTaxes;
                   const cpa = group.vendas > 0 ? totalRowCost / group.vendas : 0;
                   const roi = totalRowCost > 0 ? group.faturamento / totalRowCost : 0;
-                  
                   const hasProfit = investment > 0 && totalRowCost > 0 && group.faturamento > totalRowCost;
                   const isLoss = investment > 0 && totalRowCost > 0 && group.faturamento <= totalRowCost;
-                  
                   const productNames = Object.keys(group.productsMap);
                   const isMultipleProducts = productNames.length > 1;
                   const mainProduct = isMultipleProducts ? `${productNames.length} Produtos Diferentes` : productNames[0];
-
                   return (
                     <tr key={group.key} className={`transition-colors ${hasProfit ? 'bg-emerald-50/30' : isLoss ? 'bg-rose-50/30' : 'hover:bg-slate-50'}`}>
                       <td className="px-4 py-4 text-slate-400 font-bold leading-tight">{group.minDate} <br/> {group.maxDate}</td>
                       <td className="px-4 py-4 font-black">
                         <div className="flex flex-wrap gap-1 max-w-[120px]">
                            {Object.entries(group.statusMap).map(([s, count]: any) => (
-                             <span key={s} className="px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[8px] font-black uppercase whitespace-nowrap">
-                               {s}: {count}
-                             </span>
+                             <span key={s} className="px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[8px] font-black uppercase whitespace-nowrap">{s}: {count}</span>
                            ))}
                         </div>
                       </td>
@@ -525,13 +502,18 @@ const Dashboard: React.FC<DashboardProps> = ({
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-4 font-bold text-indigo-500 uppercase">
-                        <div className="max-w-[100px] truncate" title={group.source}>{group.source}</div>
-                      </td>
-                      <td className="px-4 py-4 font-medium text-slate-600 max-w-[200px] truncate" title={group.campanha}>{group.campanha}</td>
-                      <td className="px-4 py-4 font-medium text-slate-400 max-w-[150px] truncate" title={Array.from(group.contents).join(', ')}>
-                        {Array.from(group.contents).join(', ')}
-                      </td>
+                      {colPagamento && (
+                        <td className="px-4 py-4 font-medium text-slate-400">
+                          {data.rows.find(r => cleanUTMSource(String(r[colSource || ''])) === group.source)?.[colPagamento] || '-'}
+                        </td>
+                      )}
+                      <td className="px-4 py-4 font-bold text-indigo-500 uppercase"><div className="max-w-[100px] truncate" title={group.source}>{group.source}</div></td>
+                      {data.layoutType !== 'alternative' && (
+                        <>
+                          <td className="px-4 py-4 font-medium text-slate-600 max-w-[200px] truncate" title={group.campanha}>{group.campanha}</td>
+                          <td className="px-4 py-4 font-medium text-slate-400 max-w-[150px] truncate" title={Array.from(group.contents).join(', ')}>{Array.from(group.contents).join(', ')}</td>
+                        </>
+                      )}
                       <td className="px-4 py-4 font-black text-indigo-600 text-center text-xl tracking-tighter">{group.vendas}</td>
                       <td className="px-4 py-4 font-black text-slate-800">{formatBRL(group.faturamento)}</td>
                       <td className="px-4 py-4">
@@ -594,13 +576,9 @@ const Dashboard: React.FC<DashboardProps> = ({
             <div className="flex items-center justify-between mb-10">
               <div className="flex items-center space-x-3">
                 <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl"><History className="w-5 h-5" /></div>
-                <div>
-                  <h4 className="text-lg font-black text-slate-800 tracking-tighter uppercase">Histórico de Importações</h4>
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">Gerencie os dados salvos localmente</p>
-                </div>
+                <div><h4 className="text-lg font-black text-slate-800 tracking-tighter uppercase">Histórico de Importações</h4><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">Gerencie os dados salvos localmente</p></div>
               </div>
             </div>
-
             {history.length === 0 ? (
               <div className="py-20 text-center space-y-4">
                 <div className="inline-flex p-4 bg-slate-50 text-slate-300 rounded-full mb-2"><History className="w-12 h-12" /></div>
@@ -611,36 +589,14 @@ const Dashboard: React.FC<DashboardProps> = ({
                 {history.map((item) => (
                   <div key={item.id} className="bg-slate-50 border border-slate-100 rounded-[32px] p-6 hover:shadow-xl hover:border-indigo-200 transition-all group">
                     <div className="flex justify-between items-start mb-6">
-                      <div className="max-w-[70%]">
-                        <h5 className="font-black text-slate-800 text-sm truncate mb-1" title={item.name}>{item.name}</h5>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{new Date(item.timestamp).toLocaleString('pt-BR')}</p>
-                      </div>
-                      <button 
-                        onClick={() => onDeleteFromHistory?.(item.id)}
-                        className="p-2 text-slate-300 hover:text-rose-500 transition-colors bg-white rounded-xl border border-slate-100 shadow-sm"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="max-w-[70%]"><h5 className="font-black text-slate-800 text-sm truncate mb-1" title={item.name}>{item.name}</h5><p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{new Date(item.timestamp).toLocaleString('pt-BR')}</p></div>
+                      <button onClick={() => onDeleteFromHistory?.(item.id)} className="p-2 text-slate-300 hover:text-rose-500 transition-colors bg-white rounded-xl border border-slate-100 shadow-sm"><Trash2 className="w-4 h-4" /></button>
                     </div>
-                    
                     <div className="grid grid-cols-2 gap-4 mb-8">
-                      <div className="bg-white p-3 rounded-2xl border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Vendas</p>
-                        <p className="text-lg font-black text-indigo-600 tracking-tighter">{item.stats.vendas}</p>
-                      </div>
-                      <div className="bg-white p-3 rounded-2xl border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total</p>
-                        <p className="text-sm font-black text-slate-800 tracking-tighter truncate">{formatBRL(item.stats.faturamento)}</p>
-                      </div>
+                      <div className="bg-white p-3 rounded-2xl border border-slate-100"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Vendas</p><p className="text-lg font-black text-indigo-600 tracking-tighter">{item.stats.vendas}</p></div>
+                      <div className="bg-white p-3 rounded-2xl border border-slate-100"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Total</p><p className="text-sm font-black text-slate-800 tracking-tighter truncate">{formatBRL(item.stats.faturamento)}</p></div>
                     </div>
-
-                    <button 
-                      onClick={() => onLoadFromHistory?.(item)}
-                      className="w-full py-3.5 bg-white border border-slate-200 text-slate-600 font-black text-[10px] uppercase tracking-widest rounded-2xl hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all flex items-center justify-center gap-2 group-hover:shadow-lg group-hover:scale-[1.02]"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Visualizar Dados
-                    </button>
+                    <button onClick={() => onLoadFromHistory?.(item)} className="w-full py-3.5 bg-white border border-slate-200 text-slate-600 font-black text-[10px] uppercase tracking-widest rounded-2xl hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all flex items-center justify-center gap-2 group-hover:shadow-lg group-hover:scale-[1.02]"><ExternalLink className="w-3.5 h-3.5" />Visualizar Dados</button>
                   </div>
                 ))}
               </div>
@@ -675,10 +631,7 @@ const FilterDropdownContent = ({ col, values, filters, toggle, counts }: any) =>
       <div className="max-h-60 overflow-y-auto space-y-1 scrollbar-thin">
         {values.filter((v: any) => String(v).toLowerCase().includes(search.toLowerCase())).map((val: any) => (
           <button key={val} onClick={() => toggle(col, val)} className={`w-full text-left px-3 py-2 rounded-lg text-[10px] font-bold flex items-center justify-between transition-colors ${filters[col]?.includes(val) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}>
-            <div className="flex flex-col truncate flex-1">
-              <span className="truncate">{val}</span>
-              <span className="text-[8px] opacity-60 uppercase">{counts?.[val] || 0} vendas</span>
-            </div>
+            <div className="flex flex-col truncate flex-1"><span className="truncate">{val}</span><span className="text-[8px] opacity-60 uppercase">{counts?.[val] || 0} vendas</span></div>
             {filters[col]?.includes(val) && <CheckCircle2 className="w-3 h-3 ml-2 text-indigo-600" />}
           </button>
         ))}
@@ -716,9 +669,7 @@ const FilterColumn = ({ col, uniqueValues, filters, toggleFilter, counts }: any)
             <button key={val} onClick={() => toggleFilter(col, val)} className={`w-full flex items-center justify-between p-2.5 rounded-xl text-[10px] font-bold transition-all text-left ${isSelected ? 'bg-indigo-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-100'}`}>
               <div className="flex flex-col flex-1 truncate">
                 <span className="truncate">{val}</span>
-                <span className={`text-[9px] font-black uppercase tracking-tighter mt-0.5 ${isSelected ? 'text-indigo-200' : 'text-slate-400'}`}>
-                  {count} {count === 1 ? 'Venda' : 'Vendas'}
-                </span>
+                <span className={`text-[9px] font-black uppercase tracking-tighter mt-0.5 ${isSelected ? 'text-indigo-200' : 'text-slate-400'}`}>{count} {count === 1 ? 'Venda' : 'Vendas'}</span>
               </div>
               {isSelected && <CheckCircle2 className="w-3.5 h-3.5 ml-2 flex-shrink-0" />}
             </button>

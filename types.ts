@@ -7,6 +7,7 @@ export interface DashboardData {
   headers: string[];
   rows: DataRow[];
   types: Record<string, 'number' | 'string'>;
+  layoutType?: 'standard' | 'alternative';
 }
 
 export interface HistoryEntry {
