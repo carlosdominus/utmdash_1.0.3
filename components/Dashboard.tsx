@@ -8,7 +8,7 @@ import {
   Filter as FilterIcon, Search, X, ChevronDown, DollarSign, TrendingUp, 
   Receipt, Wallet, Target, CheckCircle2, Calendar, LayoutGrid, 
   BarChart3, Layers, ShoppingCart, Ban, CreditCard, History, Trash2, ExternalLink,
-  Activity, CreditCard as CardIcon
+  Activity, CreditCard as CardIcon, CalendarDays
 } from 'lucide-react';
 import { DashboardData, ViewMode, HistoryEntry } from '../types';
 
@@ -81,16 +81,13 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const rowsWithIndex = useMemo(() => data.rows.map((row, index) => ({ ...row, _id: index })), [data.rows]);
 
-  // Lógica de mapeamento de colunas baseada no Layout
   const findHeader = (keys: string[], indexHint?: number) => {
     if (data.layoutType === 'alternative') {
-      // Mapeamento Alternativo baseado em Letras de Colunas (convertido para 0-index)
-      // data: AD (29), produto: F (5), status: K (10), valor: Y (24), utm: J (9), pagamento: AB (27)
       if (keys.includes('data venda')) return data.headers[29];
       if (keys.includes('produto')) return data.headers[5];
       if (keys.includes('status')) return data.headers[10];
       if (keys.includes('valor da venda')) return data.headers[24];
-      if (keys.includes('utm_source')) return data.headers[9]; // Única coluna UTM
+      if (keys.includes('utm_source')) return data.headers[9];
       if (keys.includes('forma de pagamento')) return data.headers[27];
     }
     if (indexHint !== undefined && data.headers[indexHint]) return data.headers[indexHint];
@@ -160,6 +157,8 @@ const Dashboard: React.FC<DashboardProps> = ({
     setFilters({});
     setSearchTerm('');
     setDatePreset('all');
+    setCustomStartDate('');
+    setCustomEndDate('');
     setActiveHeaderFilter(null);
   };
 
@@ -176,14 +175,17 @@ const Dashboard: React.FC<DashboardProps> = ({
         } else if (datePreset === '7days') {
           const sevenDaysAgo = new Date();
           sevenDaysAgo.setDate(now.getDate() - 7);
+          sevenDaysAgo.setHours(0,0,0,0);
           if (rowDate < sevenDaysAgo) return false;
         } else if (datePreset === '15days') {
           const fifteenDaysAgo = new Date();
           fifteenDaysAgo.setDate(now.getDate() - 15);
+          fifteenDaysAgo.setHours(0,0,0,0);
           if (rowDate < fifteenDaysAgo) return false;
         } else if (datePreset === '30days') {
           const thirtyDaysAgo = new Date();
           thirtyDaysAgo.setDate(now.getDate() - 30);
+          thirtyDaysAgo.setHours(0,0,0,0);
           if (rowDate < thirtyDaysAgo) return false;
         } else if (datePreset === 'custom' && customStartDate && customEndDate) {
           const start = new Date(customStartDate);
@@ -377,13 +379,45 @@ const Dashboard: React.FC<DashboardProps> = ({
             <StatCard title="CPA Médio" value={formatBRL(stats.cpa)} icon={<CreditCard className="w-4 h-4" />} color="slate" tag="Por Venda" />
             <StatCard title="Ticket Médio" value={formatBRL(stats.ticket)} icon={<Receipt className="w-4 h-4" />} color="emerald" tag="Por Pedido" />
           </div>
-          <div className="bg-white p-6 rounded-[32px] border border-slate-200 shadow-sm space-y-8 w-full">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+
+          <div className="bg-white p-8 rounded-[40px] border border-slate-200 shadow-sm space-y-8 w-full">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
               <div className="flex items-center space-x-3">
-                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl"><FilterIcon className="w-5 h-5" /></div>
-                <h4 className="text-lg font-black text-slate-800 tracking-tighter uppercase">Filtros Avançados</h4>
+                <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-2xl"><FilterIcon className="w-6 h-6" /></div>
+                <div>
+                  <h4 className="text-xl font-black text-slate-800 tracking-tighter uppercase">Filtros Inteligentes</h4>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-0.5">Refine sua análise por data e categorias</p>
+                </div>
+              </div>
+              
+              <div className="flex flex-wrap items-center gap-3 bg-slate-50 p-2 rounded-[24px] border border-slate-100">
+                <div className="flex items-center gap-2 px-3 border-r border-slate-200">
+                  <CalendarDays className="w-4 h-4 text-slate-400" />
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Período</span>
+                </div>
+                {['all', 'today', '7days', '15days', '30days', 'custom'].map((p) => (
+                  <button 
+                    key={p} 
+                    onClick={() => setDatePreset(p as DatePreset)}
+                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                      datePreset === p 
+                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100' 
+                        : 'text-slate-500 hover:bg-white hover:text-slate-800'
+                    }`}
+                  >
+                    {p === 'all' ? 'Tudo' : p === 'today' ? 'Hoje' : p === '7days' ? '7 Dias' : p === '15days' ? '15 Dias' : p === '30days' ? '30 Dias' : 'Custom'}
+                  </button>
+                ))}
+                {datePreset === 'custom' && (
+                  <div className="flex items-center gap-2 ml-2 animate-in slide-in-from-right-4 duration-300">
+                    <input type="date" value={customStartDate} onChange={(e) => setCustomStartDate(e.target.value)} className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-[10px] font-bold text-slate-600 outline-none focus:ring-2 focus:ring-indigo-500" />
+                    <span className="text-slate-300 font-bold">-</span>
+                    <input type="date" value={customEndDate} onChange={(e) => setCustomEndDate(e.target.value)} className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-[10px] font-bold text-slate-600 outline-none focus:ring-2 focus:ring-indigo-500" />
+                  </div>
+                )}
               </div>
             </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
               {categoricalFilterCols.map(col => (
                 <FilterColumn key={col} col={col} uniqueValues={uniqueValuesMap[col]} filters={filters} toggleFilter={toggleFilter} counts={filterCounts[col]} />
