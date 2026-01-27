@@ -213,7 +213,7 @@ const App: React.FC = () => {
             <div className="p-2 bg-[#4F46E5] rounded-xl shadow-indigo-200 shadow-lg text-white group-hover:scale-110 transition-transform">
               <Logo />
             </div>
-            <h1 className="text-lg font-black text-slate-800 tracking-tighter uppercase hidden sm:block">utmdash</h1>
+            <h1 className="text-lg font-black text-slate-800 tracking-tighter uppercase hidden sm:block">UtmDash</h1>
           </div>
 
           {data && (
@@ -273,7 +273,7 @@ const App: React.FC = () => {
               
               <div className="text-center mb-10">
                 <h2 className="text-4xl font-black mb-4 text-slate-900 tracking-tighter leading-none">
-                  utmdash & Perfect Pay
+                  UtmDash
                 </h2>
                 <p className="text-slate-500 text-lg font-medium max-w-md mx-auto leading-relaxed">
                   Análise de ROI e Gestão de Tráfego nativa para relatórios multimarcas.
